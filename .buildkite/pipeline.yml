@@ -57,6 +57,36 @@ steps:
           image: "node:24-bookworm"
           propagate-environment: true
 
+  - label: ":mypy: Backend typing (mypy)"
+    key: backend-typing
+    command:
+      - pip install --no-cache-dir "uv==0.13.*"
+      - uv sync --python 3.12 --group testing --group typing --frozen
+      - uv run --python 3.12 mypy --show-error-codes --warn-unused-configs src/ | uv run --python 3.12 mypy-baseline filter
+    env:
+      UV_LINK_MODE: copy
+      PAPERLESS_SECRET_KEY: "ci-typing-not-a-real-secret"
+    agents:
+      queue: linux-medium
+    timeout_in_minutes: 30
+    plugins:
+      - docker#v5.13.0:
+          image: "python:3.12-bookworm"
+          propagate-environment: true
+
+  - label: ":pre-commit: prek lint"
+    key: prek-lint
+    command:
+      - pip install --no-cache-dir prek
+      - prek run --all-files --show-diff-on-failure
+    agents:
+      queue: linux-medium
+    timeout_in_minutes: 25
+    plugins:
+      - docker#v5.13.0:
+          image: "python:3.12-bookworm"
+          propagate-environment: true
+
   - label: ":material-duck: Docs build"
     key: docs-build
     command:
