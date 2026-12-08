@@ -1,0 +1,74 @@
+# Buildkite CI for paperless-ngx.
+# Each step provisions its own toolchain (pinned to the versions the project
+# uses) inside an official container image via the docker plugin, so the build
+# does not rely on anything being pre-installed on the hosted agent.
+steps:
+  - label: ":eslint: Frontend lint"
+    key: frontend-lint
+    command:
+      - corepack enable
+      - cd src-ui
+      - pnpm install --frozen-lockfile
+      - pnpm run lint
+    env:
+      CI: "true"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    agents:
+      queue: linux-medium
+    timeout_in_minutes: 20
+    plugins:
+      - docker#v5.13.0:
+          image: "node:24-bookworm"
+          propagate-environment: true
+
+  - label: ":jest: Frontend unit tests"
+    key: frontend-unit
+    command:
+      - corepack enable
+      - cd src-ui
+      - pnpm install --frozen-lockfile
+      - pnpm run test --max-workers=2
+    env:
+      CI: "true"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    agents:
+      queue: linux-large
+    timeout_in_minutes: 30
+    plugins:
+      - docker#v5.13.0:
+          image: "node:24-bookworm"
+          propagate-environment: true
+
+  - label: ":angular: Frontend build"
+    key: frontend-build
+    command:
+      - corepack enable
+      - cd src-ui
+      - pnpm install --frozen-lockfile
+      - pnpm run build --configuration=production
+    env:
+      CI: "true"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    agents:
+      queue: linux-large
+    timeout_in_minutes: 30
+    plugins:
+      - docker#v5.13.0:
+          image: "node:24-bookworm"
+          propagate-environment: true
+
+  - label: ":material-duck: Docs build"
+    key: docs-build
+    command:
+      - pip install --no-cache-dir "uv==0.13.*"
+      - uv sync --python 3.12 --dev --frozen
+      - uv run --python 3.12 --dev --frozen zensical build --clean
+    env:
+      UV_LINK_MODE: copy
+    agents:
+      queue: linux-medium
+    timeout_in_minutes: 20
+    plugins:
+      - docker#v5.13.0:
+          image: "python:3.12-bookworm"
+          propagate-environment: true
