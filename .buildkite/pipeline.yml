@@ -1,32 +1,76 @@
-steps:
-  - label: ":mag: Probe agent env"
-    key: "probe"
-    command: |
-      echo "=== uname ==="; uname -a
-      echo "=== whoami / id ==="; whoami; id
-      echo "=== os-release ==="; cat /etc/os-release 2>/dev/null | head -5
-      echo "=== cwd ==="; pwd; ls -la | head
-      echo "=== cpu/mem/disk ==="; nproc; free -h 2>/dev/null; df -h . 2>/dev/null
-      echo "=== tools ==="
-      for t in bash git curl python python3 node npm pnpm uv docker; do
-        printf '%s: ' "$t"; command -v "$t" >/dev/null 2>&1 && ($t --version 2>&1 | head -1) || echo "MISSING"
-      done
-      echo "=== docker compose ==="; docker compose version 2>&1 | head -1 || echo "no compose"
-      echo "=== sudo? ==="; command -v sudo >/dev/null 2>&1 && echo "sudo present" || echo "no sudo"
-      echo "=== apt? ==="; command -v apt-get >/dev/null 2>&1 && echo "apt-get present" || echo "no apt-get"
-    agents:
-      queue: "linux-small"
-    timeout_in_minutes: 10
+---
+# Buildkite CI for paperless-ngx.
+# Ranks 1-3: unit tests (nothing but code), build + type check, and lint/format.
+# Each check is one step, pinned to one language version and one OS (Linux, via the
+# official Docker image that carries the toolchain the project pins), with a timeout.
+# Heavier checks (ranks 4-7) are added once this set passes.
 
-  - label: ":docker: Probe docker plugin"
-    key: "probe-docker"
-    command: |
-      echo "inside-container whoami:"; whoami; id
-      echo "python:"; python --version
-      echo "pwd + checkout mounted:"; pwd; ls -la | head
+steps:
+  # ---- Rank 1: unit tests that need nothing but the code --------------------
+  - label: ":jest: Frontend unit tests"
+    key: "frontend-unit-tests"
+    command: "bash .buildkite/steps/frontend-test.sh"
+    timeout_in_minutes: 30
     agents:
-      queue: "linux-small"
-    timeout_in_minutes: 10
+      queue: "linux-medium"
     plugins:
       - docker#v5.12.0:
-          image: "python:3.12-slim"
+          image: "node:24-bookworm"
+    cache:
+      name: "pnpm-store"
+      paths:
+        - ".pnpm-store"
+
+  # ---- Rank 2: build (also type-checks TS) and backend type check ------------
+  - label: ":angular: Frontend build (production)"
+    key: "frontend-build"
+    command: "bash .buildkite/steps/frontend-build.sh"
+    timeout_in_minutes: 30
+    agents:
+      queue: "linux-medium"
+    plugins:
+      - docker#v5.12.0:
+          image: "node:24-bookworm"
+    cache:
+      name: "pnpm-store"
+      paths:
+        - ".pnpm-store"
+
+  - label: ":mypy: Backend type check (mypy + pyrefly)"
+    key: "backend-typecheck"
+    command: "bash .buildkite/steps/backend-typecheck.sh"
+    timeout_in_minutes: 30
+    agents:
+      queue: "linux-medium"
+    plugins:
+      - docker#v5.12.0:
+          image: "ghcr.io/astral-sh/uv:0.13-python3.12-bookworm"
+    cache:
+      name: "uv-cache"
+      paths:
+        - ".uv-cache"
+
+  # ---- Rank 3: lint and formatting ------------------------------------------
+  - label: ":eslint: Frontend lint"
+    key: "frontend-lint"
+    command: "bash .buildkite/steps/frontend-lint.sh"
+    timeout_in_minutes: 20
+    agents:
+      queue: "linux-medium"
+    plugins:
+      - docker#v5.12.0:
+          image: "node:24-bookworm"
+    cache:
+      name: "pnpm-store"
+      paths:
+        - ".pnpm-store"
+
+  - label: ":lint-roller: prek (ruff, prettier, codespell, shellcheck, hadolint, yamlfmt)"
+    key: "lint-prek"
+    command: "bash .buildkite/steps/lint-prek.sh"
+    timeout_in_minutes: 25
+    agents:
+      queue: "linux-medium"
+    plugins:
+      - docker#v5.12.0:
+          image: "python:3.14-bookworm"
