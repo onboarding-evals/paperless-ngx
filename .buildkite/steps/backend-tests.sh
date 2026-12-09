@@ -16,8 +16,10 @@ trap cleanup EXIT
 docker compose --file "${COMPOSE_FILE}" pull --quiet
 docker compose --file "${COMPOSE_FILE}" up --detach
 
+# Debian 13 (trixie) base: its Ghostscript is newer than 10.02.0, which ocrmypdf requires
+# (Debian 12/bookworm ships gs 10.0.0, which ocrmypdf rejects for the OCR/archive tests).
 docker run --rm --network host \
 	--volume "${PWD}:/workdir" \
 	--workdir /workdir \
-	python:3.12-bookworm \
+	python:3.12-trixie \
 	bash .buildkite/steps/backend-tests-incontainer.sh

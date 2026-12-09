@@ -15,8 +15,10 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends libmagic1
 
-# uv + backend dependencies for the disposable e2e backend.
-pip install --no-cache-dir --root-user-action=ignore "uv>=0.13,<0.14"
+# uv + backend dependencies for the disposable e2e backend. The Playwright image has no
+# pip, so install uv with its standalone installer (uv then provides Python 3.12 itself).
+export UV_INSTALL_DIR="/usr/local/bin"
+curl -LsSf https://astral.sh/uv/install.sh | sh
 uv sync --python 3.12 --no-dev --frozen
 
 # Frontend dependencies.
