@@ -1,8 +1,15 @@
 # Buildkite CI for paperless-ngx.
-# Ranks 1-3: unit tests (nothing but code), build + type check, and lint/format.
-# Each check is one step, pinned to one language version and one OS (Linux, via the
-# official Docker image that carries the toolchain the project pins), with a timeout.
-# Heavier checks (ranks 4-7) are added once this set passes.
+# One step per check, each pinned to one language version and one OS (Linux), each with a
+# timeout. Toolchains come from the official Docker image the step runs in (or, for the
+# backend test suite, from a container the host launches so it can also start the
+# integration services). Checks are ordered by how much a PR gains from them.
+#
+# Backend type checking is intentionally omitted: the project runs
+# `mypy | mypy-baseline filter` and `pyrefly check src/`, but both are continue-on-error
+# (non-blocking) upstream, and in a clean frozen environment both report errors against
+# their committed baselines (mypy: "Your changes introduced new violations"; pyrefly:
+# "99 errors (12 suppressed ...)"), so neither can gate without ignoring errors. The
+# frontend production build below still type-checks the TypeScript.
 steps:
   # ---- Rank 1: unit tests that need nothing but the code --------------------
   - label: ":jest: Frontend unit tests"
@@ -14,11 +21,7 @@ steps:
     plugins:
       - docker#v5.12.0:
           image: "node:24-bookworm"
-    cache:
-      name: "pnpm-store"
-      paths:
-        - ".pnpm-store"
-  # ---- Rank 2: build (also type-checks TS) and backend type check ------------
+  # ---- Rank 2: build (also type-checks the TypeScript) ----------------------
   - label: ":angular: Frontend build (production)"
     key: "frontend-build"
     command: "bash .buildkite/steps/frontend-build.sh"
@@ -28,16 +31,6 @@ steps:
     plugins:
       - docker#v5.12.0:
           image: "node:24-bookworm"
-    cache:
-      name: "pnpm-store"
-      paths:
-        - ".pnpm-store"
-  # NOTE on backend type checking: the project runs `mypy | mypy-baseline filter`
-  # and `pyrefly check src/`, but both are continue-on-error (non-blocking) upstream.
-  # In a clean frozen environment both report errors against their committed baselines
-  # (mypy: "Your changes introduced new violations"; pyrefly: "99 errors (12 suppressed
-  # ...)"), so neither can gate without ignoring errors. Backend type checking is
-  # therefore omitted; the frontend production build below still type-checks the TS.
   # ---- Rank 3: lint and formatting ------------------------------------------
   - label: ":eslint: Frontend lint"
     key: "frontend-lint"
@@ -48,10 +41,6 @@ steps:
     plugins:
       - docker#v5.12.0:
           image: "node:24-bookworm"
-    cache:
-      name: "pnpm-store"
-      paths:
-        - ".pnpm-store"
   - label: ":lint-roller: prek (ruff, prettier, codespell, shellcheck, hadolint, yamlfmt)"
     key: "lint-prek"
     command: "bash .buildkite/steps/lint-prek.sh"
@@ -61,3 +50,49 @@ steps:
     plugins:
       - docker#v5.12.0:
           image: "python:3.14-bookworm"
+  # ---- Rank 4: tests that need a service started inside the build -----------
+  - label: ":pytest: Backend tests (pytest + live services)"
+    key: "backend-tests"
+    command: "bash .buildkite/steps/backend-tests.sh"
+    timeout_in_minutes: 45
+    agents:
+      queue: "linux-large"
+  # ---- Rank 5: end-to-end / browser tests -----------------------------------
+  - label: ":playwright: Frontend e2e (Playwright)"
+    key: "frontend-e2e"
+    command: "bash .buildkite/steps/frontend-e2e.sh"
+    timeout_in_minutes: 40
+    agents:
+      queue: "linux-large"
+    plugins:
+      - docker#v5.12.0:
+          image: "mcr.microsoft.com/playwright:v1.65.1-resolute"
+          network: "host"
+  # ---- Rank 7: scans and documentation build --------------------------------
+  - label: ":semgrep: Semgrep (SAST scan)"
+    key: "semgrep"
+    command: "bash .buildkite/steps/semgrep.sh"
+    timeout_in_minutes: 25
+    agents:
+      queue: "linux-medium"
+    plugins:
+      - docker#v5.12.0:
+          image: "semgrep/semgrep:1.155.0"
+  - label: ":github: zizmor (workflow static analysis)"
+    key: "zizmor"
+    command: "bash .buildkite/steps/zizmor.sh"
+    timeout_in_minutes: 15
+    agents:
+      queue: "linux-small"
+    plugins:
+      - docker#v5.12.0:
+          image: "python:3.12-slim"
+  - label: ":book: Docs build (zensical)"
+    key: "docs-build"
+    command: "bash .buildkite/steps/docs-build.sh"
+    timeout_in_minutes: 25
+    agents:
+      queue: "linux-medium"
+    plugins:
+      - docker#v5.12.0:
+          image: "python:3.12-bookworm"
