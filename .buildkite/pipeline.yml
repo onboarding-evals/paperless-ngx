@@ -78,6 +78,8 @@ steps:
     plugins:
       - docker#v5.12.0:
           image: "semgrep/semgrep:1.155.0"
+          # The semgrep image requires the code mounted at /src; mount the checkout there.
+          workdir: "/src"
   # zizmor (ci-static-analysis.yml) is omitted: zizmor 1.33.1 reports template-injection
   # findings whose line numbers no longer match the ignores in .github/zizmor.yml (it
   # flags e.g. ci-docs.yml:34 while the config ignores ci-docs.yml:33), so it exits 14 on

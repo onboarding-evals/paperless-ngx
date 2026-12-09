@@ -21,8 +21,9 @@ export UV_INSTALL_DIR="/usr/local/bin"
 curl -LsSf https://astral.sh/uv/install.sh | sh
 uv sync --python 3.12 --no-dev --frozen
 
-# Frontend dependencies.
-corepack enable
+# Frontend dependencies. The Playwright image's Node has no corepack shim, so install the
+# pinned pnpm with npm directly.
+npm install -g pnpm@11.15.1
 cd src-ui
 pnpm install --frozen-lockfile
 pnpm exec playwright test
