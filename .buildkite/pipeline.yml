@@ -32,7 +32,7 @@ steps:
       name: "pnpm-store"
       paths:
         - ".pnpm-store"
-  - label: ":mypy: Backend type check (mypy + pyrefly)"
+  - label: ":python: Backend type check (pyrefly)"
     key: "backend-typecheck"
     command: "bash .buildkite/steps/backend-typecheck.sh"
     timeout_in_minutes: 30
