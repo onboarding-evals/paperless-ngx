@@ -1,0 +1,32 @@
+steps:
+  - label: ":mag: Probe agent env"
+    key: "probe"
+    command: |
+      echo "=== uname ==="; uname -a
+      echo "=== whoami / id ==="; whoami; id
+      echo "=== os-release ==="; cat /etc/os-release 2>/dev/null | head -5
+      echo "=== cwd ==="; pwd; ls -la | head
+      echo "=== cpu/mem/disk ==="; nproc; free -h 2>/dev/null; df -h . 2>/dev/null
+      echo "=== tools ==="
+      for t in bash git curl python python3 node npm pnpm uv docker; do
+        printf '%s: ' "$t"; command -v "$t" >/dev/null 2>&1 && ($t --version 2>&1 | head -1) || echo "MISSING"
+      done
+      echo "=== docker compose ==="; docker compose version 2>&1 | head -1 || echo "no compose"
+      echo "=== sudo? ==="; command -v sudo >/dev/null 2>&1 && echo "sudo present" || echo "no sudo"
+      echo "=== apt? ==="; command -v apt-get >/dev/null 2>&1 && echo "apt-get present" || echo "no apt-get"
+    agents:
+      queue: "linux-small"
+    timeout_in_minutes: 10
+
+  - label: ":docker: Probe docker plugin"
+    key: "probe-docker"
+    command: |
+      echo "inside-container whoami:"; whoami; id
+      echo "python:"; python --version
+      echo "pwd + checkout mounted:"; pwd; ls -la | head
+    agents:
+      queue: "linux-small"
+    timeout_in_minutes: 10
+    plugins:
+      - docker#v5.12.0:
+          image: "python:3.12-slim"
