@@ -10,6 +10,9 @@ export PAPERLESS_SECRET_KEY="ci-typing-not-a-real-secret"
 
 PYTHON_VERSION="3.12"
 
+# Install uv at the version the project pins (ci-backend.yml DEFAULT_UV_VERSION 0.13.x).
+pip install --no-cache-dir --root-user-action=ignore "uv>=0.13,<0.14"
+
 uv sync --python "${PYTHON_VERSION}" --group testing --group typing --frozen
 uv pip list
 
